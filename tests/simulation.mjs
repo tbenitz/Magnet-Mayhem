@@ -12,7 +12,8 @@ registerHooks({
   }
 });
 const {Sandbox,gates}=await import('../src/physics.js');
-const {defaults,modes}=await import('../src/data.js');
+const {modes}=await import('../src/modes.js');
+const {defaults}=await import('../src/data.js');
 const {catalog}=await import('../src/scrap.js');
 const {populate,useCatalog,variant}=await import('../src/generate.js');
 useCatalog(catalog);
@@ -251,4 +252,31 @@ test('a physical launch can score a soccer goal exactly once',()=>{
   advance(s,150);
   assert.ok(s.goal && s.ball.z<-36);
   assert.equal(s.events.filter(([e])=>e==='finish').length,1);
+});
+for(const mode of [10,11,12,13]){
+  test(modes[mode][0]+' can be completed through normal field and drive inputs',()=>{
+    const s=yard(populate(121,[]),mode);
+    engage(s,s.p.mode,150);
+    assert.ok(s.p.held.length);
+    if(mode<=11){s.launch(s.p);advance(s,360)}
+    else{
+      advance(s,mode===12?133:130,{throttle:1});
+      advance(s,100,{brake:true});
+      s.release(s.selected);
+      advance(s,150);
+    }
+    assert.ok(s.goal);
+    assert.equal(s.data.credits,500);
+  });
+}
+test('Industrial Empire assigns a physical second truck and keeps its earnings',()=>{
+ const d=defaults();d.auto=true;
+ const list=populate(983,[]);
+ const sim=yard(list,6,d);
+ advance(sim,3600);
+ assert.equal(sim.drivers.length,2);
+ assert.ok(d.autoRevenue>0);
+ const restored=yard(list,6,structuredClone(sim.save()));
+ assert.equal(restored.data.autoRevenue,d.autoRevenue);
+ assert.equal(restored.drivers[1].held.length,sim.drivers[1].held.length);
 });

@@ -1,29 +1,40 @@
+import {addCollector} from './automation.js'
 import * as T from 'three'
 import {makeView,shots,cameras} from './view.js'
 import {Sandbox,anchors} from './physics.js'
 import {useCatalog,populate} from './generate.js'
 import {catalog} from './scrap.js'
-import {modes,controls,vehicles,fields,upgrades,regions,clamp,distance,wrap,defaults,openDB,recall,write} from './data.js'
+import {modes} from './modes.js'
+import {controls,vehicles,fields,upgrades,regions,clamp,distance,wrap,defaults,openDB,recall,write} from './data.js'
 import {$,initUI,refreshHome,menu,hud} from './ui.js'
 import {AudioRig} from './sound.js'
 const audio=new AudioRig(),params=new URLSearchParams(location.search)
 const g={seed:0,mode:0,rig:0,lab:false,shot:0,demo:true,cam:0,pin:null,freeze:false,spawn:0,response:0,settings:{gpu:false,lines:true,damage:1,quality:3,sound:true,keys:{}},sim:null,menu:null}
-let prev=performance.now(),timer,time=0,saveTime=0,acc=0,slow=false,hiddenUI=false,photo=false,keys=new Set(),pad={},pressed=[],drag=null,bind=null,cache=[],replay=null,dbOK=true,saving
+let prev=performance.now(),timer,time=0,saveTime=0,acc=0,slow=false,photo=false,keys=new Set(),pressed=[],drag=null,bind=null,cache=[],replay=null,dbOK=true
 const zero={throttle:0,steer:0,rise:0,brake:true}
 const randomSeed=()=>Math.floor(Math.random()*999999)+1
-const slot=()=>'world:'+g.seed+':'+(g.mode===1?'creative':g.mode===5?'demolition':'career')
+const slot=()=>'world:'+g.seed+':'+(g.mode===1?'creative':'career')
+const isEvent=()=>![0,1,6].includes(g.mode)
 const note=t=>{$('#toast').hidden=false;$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,2900)}
 function prefs(){if(dbOK)write('prefs',{settings:g.settings,seed:g.seed,mode:g.mode,rig:g.rig}).catch(()=>{dbOK=false;note('Preferences could not be saved')})}
 async function save(message){
  if(!g.sim)return
- try{await write(slot(),g.sim.save());if(message)note('World saved on this device')}
+ try{
+  let d=g.sim.save()
+  if(isEvent()){
+   // Event arenas reset on every entry. Keep the career terrain and truck exactly where they were.
+   Object.assign(g.career,{records:d.records,credits:d.credits})
+   d=g.career
+  }
+  await write(slot(),d);if(message)note(isEvent()?'Event records and credits saved':'World saved on this device')
+ }
  catch{dbOK=false;if(message)note('Storage unavailable · keep this tab open')}
 }
 function events(name,a,v){
  if(name==='note'){note(a);return}
  if(name==='hit')g.view.fx.impact(a,v)
  if(name==='pulse')g.view.fx.pulse(a)
- if(name==='deposit'){note('+'+a+' CR recycled · Press U for upgrades');save()}
+ if(name==='deposit'){note((v?'Collector · ':'')+'+'+a+' CR recycled · Press U for upgrades');save()}
  if(name==='finish'){note(a+(v?' · +500 CR':''));audio.play('win');save()}
  audio.play(name,v)
 }
@@ -49,12 +60,14 @@ async function start(){
  if(g.starting||g.sim)return
  g.starting=true
  await g.ready
- let d=await recall(slot())||defaults()
- if(g.mode===5&&d.tasks.started){d=defaults()}
- d.tasks.started=true
+ let d=await recall(slot()).catch(()=>null)||defaults()
+ if(isEvent()){
+  g.career=d
+  d={...defaults(),credits:d.credits,records:structuredClone(d.records),levels:[...d.levels]}
+ }
  if(d.rig!==g.rig){d.rig=g.rig;d.mount=[0,0,2,1,4,3][g.rig];d.paint=null}
  if(g.mode===1&&!d.tasks.open){d.cfg.power=0;d.tasks.open=true}
- if([2,3,4,5,7,8,9].includes(g.mode)){d.park=null}
+
  const s=g.sim=new Sandbox(g.seed,g.view.world,g.list,d,g.mode,events)
  s.damage=[.5,1,1.6][g.settings.damage];s.stats(s.p)
  g.view.reset();g.view.build(s);g.cam=0;g.pin=null;g.aimed=null;g.freeze=false;g.starting=false
@@ -63,7 +76,7 @@ async function start(){
  hud(g);audio.play('start');if(g.mode)note(modes[g.mode][1]);prefs()
 }
 function open(name){
- keys.clear();g.menu=name
+ $('#toast').hidden=true;keys.clear();g.menu=name
  if(name==='records'&&!g.sim)recall(slot()).then(d=>{g.saved=d||defaults();if(g.menu===name)menu(g,name)})
  menu(g,name)
 }
@@ -72,7 +85,7 @@ function redraw(){let y=$('#details').scrollTop;menu(g,g.menu);$('#details').scr
 function newRig(n){g.rig=(n+6)%6;g.view.reset();refreshHome(g);prefs()}
 function activate(m){
  let s=g.sim,p=s.p
- p.mode=m;p.active=true
+ p.mode=m;p.active=true;if(m!==6)s.focus=null
  if(m===7)s.launch(p)
  audio.play('mode');note(fields[m][0]+' · '+fields[m][3])
 }
@@ -91,7 +104,7 @@ function changeWorld(n){
 }
 async function command(name){
  const [cmd,id]=name.split('-'),n=Number(id),s=g.sim,p=s?.p,d=s?.data,st=g.settings
- if(st.sound)audio.enable(true)
+ if(st.sound&&!audio.on)audio.enable(true)
  if(cmd!=='key')audio.play('ui')
  switch(cmd){
  case 'home':case 'lab':g.lab=cmd==='lab';g.shot=0;g.view.reset();refreshHome(g);return
@@ -110,7 +123,8 @@ async function command(name){
   $('#home').hidden=false;$('#hud').hidden=true;$('#view').style.cursor='grab';$('#toast').hidden=true;close();return
  case 'save':return save(true)
  case 'bind':bind=id;note('Press a new key for '+controls[bind]);return
- case 'world':case 'help':case 'records':case 'bindings':case 'settings':case 'map':case 'tools':case 'inventory':case 'fields':case 'garage':case 'modes':case 'pause':open(cmd);return
+ case 'garage':if(isEvent())note('Upgrades are available in Collector, Empire and Creative modes');else open('garage');return
+ case 'world':case 'help':case 'records':case 'bindings':case 'settings':case 'map':case 'tools':case 'inventory':case 'fields':case 'modes':case 'pause':open(cmd);return
  case 'useSeed':{let v=Number($('#seed').value);if(Number.isInteger(v)&&v>0&&v<1e9)changeWorld(v);else note('Use an integer from 1 to 999999999');return}
  case 'random':return changeWorld(randomSeed())
  case 'copy':
@@ -119,12 +133,13 @@ async function command(name){
  case 'key':handle(id);return
  case 'field':activate(n);close();return
  case 'select':s.selected=s.objects[n];close();note('Selected '+s.selected.def.name);return
- case 'recover':s.recover();close();return
- case 'pin':g.pin=id==='null'?null:id==='depot'?{...s.depot,name:'Recycler'}:id==='rail'?{...anchors[0],name:'Rail'}:regions[n];close();return
+ case 'recover':if(isEvent()){await save();g.sim=null;close();return start()}s.recover();close();return
+ case 'pin':g.pin=id==='null'?null:id==='depot'?{...s.depot,name:'Recycler'}:id==='rail'?{...anchors[0],name:'Rail'}:id==='garage'?{x:-55,z:34,name:'Workshop'}:regions[n];close();return
  case 'paint':d.paint=id==='default'?null:id;redraw();return
  case 'buy':{
   let l=s.l[n];if(l<(n>=10?1:5))buy(upgrades[n][2]*(l+1),()=>{s.l[n]++;note(upgrades[n][0]+' upgraded')})
   return}
+ case 'auto':if(s.mode===6&&!d.auto)buy(850,()=>{d.auto=true;addCollector(s)});return
  case 'line':buy(600*(1+s.rec.lines),()=>s.rec.lines++);return
  case 'facility':if(!d.facilities.includes(n))buy(1200,()=>{d.facilities.push(n);g.view.world.setFacilities?.(d.facilities)});return
  case 'weight':s.cfg.weightless=!s.cfg.weightless;redraw();return
@@ -175,7 +190,7 @@ function handle(k){
  if(photo){if(k==='KeyP'||k==='Escape'){photo=false;$('#hud').hidden=false;g.cam=0;g.view.reset()}return}
  switch(k){
  case 'Escape':open('pause');break
- case 'KeyF':if(p.mode===7)s.launch(p);else{p.active=!p.active;audio.play('mode')}break
+ case 'KeyF':s.focus=null;if(p.mode===7)s.launch(p);else{p.active=!p.active;audio.play('mode')}break
  case 'KeyQ':activate(0);break
  case 'KeyE':activate(1);break
  case 'KeyR':s.release(s.selected||p.held.at(-1));break
@@ -184,11 +199,11 @@ function handle(k){
  case 'KeyY':s.launch(p,'spread');break
  case 'KeyC':s.selected=p.held[(p.held.indexOf(s.selected)+1)%p.held.length];if(s.selected)note('Selected '+s.selected.def.name);break
  case 'KeyG':s.toggleFoot();g.view.reset();g.cam=0;break
- case 'KeyH':s.recover();break
- case 'KeyN':if(!s.match)s.recover(true);break
+ case 'KeyH':if(s.match)note('Restart this event from the pause menu');else s.recover();break
+ case 'KeyN':if(!isEvent())s.recover(true);break
  case 'KeyZ':s.winch();break
  case 'KeyM':open('map');break
- case 'KeyU':open('garage');break
+ case 'KeyU':command('garage');break
  case 'KeyB':s.creative?open('tools'):note('Physics controls are available in Creative Sandbox');break
  case 'KeyI':open('inventory');break
  case 'KeyV':g.cam=(g.cam+1)%cameras.length;g.view.reset();note(cameras[g.cam]);break
@@ -237,7 +252,7 @@ canvas.onpointermove=e=>{
  if(g.sim?.foot)g.sim.foot.heading+=dx*.006
  g.view.orbit(g.sim?.foot?0:dx*.006,dy*.004)
 }
-function aim(cx=innerWidth/2,cy=innerHeight/2,click=false){
+function aim(cx=innerWidth/2,cy=innerHeight*(g.sim?.foot||g.cam===1?.5:.39),click=false){
  let s=g.sim,cam=g.view.camera,best=null,score=1
  if(!s||g.menu)return
  for(let o of s.point.near||[]){
@@ -264,7 +279,7 @@ canvas.onwheel=e=>{
  let n=Math.sign(e.deltaY),s=g.sim
  if(!s||photo)g.view.zoom(n*.09)
  else if(s.p.mode===6||s.p.mode===4||s.foot)s.p.lift=clamp(s.p.lift-n*.4,.15,12)
- else{s.p.pitch=clamp(s.p.pitch-n*.1,-.2,1.4);note('Launch angle '+Math.round(s.p.pitch*57.3)+'°')}
+ else{s.guide=s.time+3;s.p.pitch=clamp(s.p.pitch-n*.1,-.2,1.4);note('Launch angle '+Math.round(s.p.pitch*57.3)+'°')}
 }
 $('#touch').onpointerdown=e=>{const k=e.target.dataset.press;if(k){e.target.setPointerCapture(e.pointerId);keys.add(k);handle(k)}}
 $('#touch').onpointerup=$('#touch').onpointercancel=e=>keys.delete(e.target.dataset.press)
@@ -275,6 +290,7 @@ function input(dt){
   g.view.orbit(axis(2)*dt*2,axis(3)*dt)
   ;['KeyF','KeyT','KeyR','KeyV','prev','next','','','','Escape'].forEach((code,i)=>{
    if(code&&push(i)&&!pressed[i]){
+    if(!g.sim&&!g.menu&&i===0){command('start');pressed[i]=true;return}
     if(i===4||i===5){if(!g.menu&&g.sim)activate((g.sim.p.mode+(i===4?9:1))%10)}
     else handle(code)
    }pressed[i]=push(i)
@@ -291,11 +307,17 @@ function record(s){
  if(cache.length>72)cache.shift()
 }
 function restorePlayback(){$('#hud').hidden=false;g.view.reset()}
-let uiAt=0
+let uiAt=0,lastPreview=0
 function loop(now){
  const dt=Math.min(.12,(now-prev)/1000);prev=now;time+=dt
  const s=g.sim,view=g.view,controls=input(dt)
- if(!s){if(!g.menu)view.preview(g.rig,g.lab?g.shot:0,time,dt,null,g.lab,g.demo);audio.update(dt,null)}
+ if(!s){
+  if(!g.menu&&time-lastPreview>=1/30){
+   view.preview(g.rig,g.lab?g.shot:0,time,Math.min(time-lastPreview,.12),null,g.lab,g.demo)
+   lastPreview=time
+  }
+  audio.update(dt,null)
+ }
  else if(replay){
   replay.n+=dt*5
   let frame=cache[Math.floor(replay.n)]
@@ -313,8 +335,9 @@ function loop(now){
    record(s)
   }
   view.frame(s,photo?s.time:time,dt,g.cam,controls,photo||g.freeze)
-  if(time>uiAt){aim();hud(g);uiAt=time+.09}
+  if(time>uiAt){$('#dot').style.top=(s.foot||g.cam===1?'50%':'39%');aim();hud(g);uiAt=time+.09}
   audio.update(dt,photo||g.freeze?null:s)
+  if(g.pin&&distance(s.point,g.pin)<8){note((g.pin.name||"Marker")+" reached");g.pin=null}
   if(s.time>saveTime+9){saveTime=s.time;save()}
  }
  requestAnimationFrame(loop)

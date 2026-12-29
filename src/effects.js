@@ -36,7 +36,7 @@ export function effects(scene){
  ring.rotation.x=-Math.PI/2;ring.visible=false;scene.add(ring)
  const cable=new T.Line(new T.BufferGeometry().setFromPoints([new V(),new V()]),new T.LineBasicMaterial({color:0x161d21}))
  cable.frustumCulled=false;scene.add(cable)
- function update(a,tr,items,t,dt,display,gallery,cockpit){
+ function update(a,tr,items,t,dt,display,gallery,cockpit,muzzle){
   for(let i=0;i<n;i++)if(speeds[i]){
    let s=speeds[i];s.life-=dt
    if(s.life<=0){speeds[i]=null;color.fill(0,3*i,3*i+3);continue}
@@ -45,30 +45,30 @@ export function effects(scene){
   pg.attributes.position.needsUpdate=pg.attributes.color.needsUpdate=true
   contact.position.set(a.x,.049,a.z);contact.rotation.z=-a.heading
   let origin=tr.localToWorld(tr.userData.emitter.clone())
-  if(!gallery&&a.mount!==[0,0,2,1,4,3][a.rig]){
-   origin=tr.localToWorld(new V(...[[0,1,-3],[0,1,3],[0,2.9,0],[-1.5,1.5,0],[0,4.6,0],[0,3,0]][a.mount]))
-  }
   cable.visible=!!a.winch
   if(a.winch)cable.geometry.setFromPoints([origin,new V(a.winch.x,a.winch.rail?7:.1,a.winch.z)])
+  if(muzzle)origin=muzzle
   if(burst>0){
     burst-=dt;ring.visible=burst>0;ring.position.copy(center);ring.scale.setScalar((.53-burst)*26);ring.material.opacity=burst*1.7
   }
   lines.visible=aura.visible=flare.visible=display&&(a.active||items.length>0)&&!cockpit
-  beam.visible=lines.visible
+  beam.intensity=0
   if(!lines.visible)return
-  const c=fields[a.mode][1]
-  beam.position.copy(origin);beam.position.y+=.2;beam.color.setHex(c);beam.intensity=(6.2+sin(t*11)*1.4)*a.field
+  const c=fields[muzzle?6:a.mode][1]
+  aura.scale.setScalar(muzzle?.19:3.5)
+  beam.position.copy(origin);beam.position.y+=.2;beam.color.setHex(c);beam.intensity=muzzle?.18:(6.2+sin(t*11)*1.4)*a.field
   aura.material.color.setHex(c);aura.position.copy(origin);flare.position.copy(origin)
-  if(a.rig<2){aura.position.x+=.68*cos(a.heading);aura.position.z+=.68*sin(a.heading);flare.position.x-=.68*cos(a.heading);flare.position.z-=.68*sin(a.heading)}else flare.visible=false
+  if(!muzzle&&a.rig<2&&a.mount===0){aura.position.x+=.68*cos(a.heading);aura.position.z+=.68*sin(a.heading);flare.position.x-=.68*cos(a.heading);flare.position.z-=.68*sin(a.heading)}else flare.visible=false
   lines.material.color.setHex(c);lines.material.opacity=.46*clampPower(a.field)+sin(t*7)*.11
   let k=0
   for(let i=0;i<arcs;i++){
    let ob=items[i%Math.max(1,items.length)],p=i*2.4+t*.95
    let start=origin.clone()
-   if(a.rig<2)start.x+=(i%2?-.66:.66)*cos(a.heading)
+   if(!muzzle&&a.rig<2&&a.mount===0)start.x+=(i%2?-.66:.66)*cos(a.heading)
    let theta=a.heading+a.aim+(a.mount===1?Math.PI:0)+(i/arcs-.5)*(a.mode===2?.65:a.mode===3?6.28:2.7)
    let end=ob?new V(ob.x,ob.y,ob.z):new V(a.x+sin(theta)*a.reach,.15,a.z-cos(theta)*a.reach)
-   let last=start,amp=Math.min(2,.33+start.distanceTo(end)*.15)
+   if(muzzle&&!ob)end.set(origin.x+sin(a.handHeading)*8,origin.y-.2,origin.z-cos(a.handHeading)*8)
+   let last=start,amp=muzzle?.08:Math.min(2,.33+start.distanceTo(end)*.15)
    for(let j=1;j<=steps;j++){
     let u=j/steps,v=amp*sin(u*Math.PI),w=p+u*2.7+sin(t*6+u*3)*.24
     const pos=start.clone().lerp(end,u)

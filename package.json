@@ -1,0 +1,7 @@
+{
+  "name": "magnet-mayhem",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/simulation.mjs" },
+  "engines": { "node": ">=22.15" }
+}

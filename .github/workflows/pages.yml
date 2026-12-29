@@ -18,18 +18,20 @@ jobs:
       url: ${{ steps.publish.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run physics and event tests
+        run: node --test tests/simulation.mjs
       - uses: actions/configure-pages@v5
         with:
           enablement: true
       - name: Stage game
-        if: hashFiles('index.html') != ''
         run: |
           mkdir _site
           cp -r assets vendor src models index.html style.css _site/
       - uses: actions/upload-pages-artifact@v3
-        if: hashFiles('index.html') != ''
         with:
           path: _site
       - uses: actions/deploy-pages@v4
-        if: hashFiles('index.html') != ''
         id: publish

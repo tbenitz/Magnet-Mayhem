@@ -1,4 +1,6 @@
-import {modes,fields,controls,mounts,vehicles,options,region,regions,upgrades,distance,clamp} from './data.js'
+import {sportMessage} from './sports.js'
+import {modes} from './modes.js'
+import {fields,controls,mounts,vehicles,options,region,regions,upgrades,distance,clamp} from './data.js'
 import {shots,cameras} from './view.js'
 import {catalog} from './scrap.js'
 import * as T from 'three'
@@ -58,10 +60,10 @@ export function menu(g,name){
  let title='',html=''
  switch(name){
  case 'pause':
-  title='Paused';html=tip(region(s.point).name+' &nbsp; / &nbsp; '+modes[g.mode][0]+' &nbsp; / &nbsp; Seed '+g.seed)+grid(btn('close','Resume','cta')+btn('garage','Garage & upgrades')+btn('map','Map')+btn('fields','Magnet modes')+btn('inventory','Cargo & inspection')+btn('records','Records')+btn('help','Controls')+btn('settings','Settings')+(s.creative?btn('tools','Sandbox tools'):'')+btn('recover','Recover truck')+btn('save','Save now')+btn('quit','Save & return to title'));break
+  title='Paused';html=tip(region(s.point).name+' &nbsp; / &nbsp; '+modes[g.mode][0]+' &nbsp; / &nbsp; Seed '+g.seed)+grid(btn('close','Resume','cta')+([0,1,6].includes(s.mode)?btn('garage','Garage & upgrades'):'')+btn('map','Map')+btn('fields','Magnet modes')+btn('inventory','Cargo & inspection')+btn('records','Records')+btn('help','Controls')+btn('settings','Settings')+(s.creative?btn('tools','Sandbox tools'):'')+btn('recover',[0,1,6].includes(s.mode)?'Recover truck':'Restart event')+btn('save','Save now')+btn('quit','Save & return to title'));break
  case 'help':case 'bindings':
   title=name==='bindings'?'Remap controls':'Controls'
-  html=tip('Drag to look and aim. Use the wheel to raise a precision target or change launch pitch. Right-click to launch one piece. Click scrap to select it. Hold Shift for extra power.')+
+  html=tip('Drag to look and aim. Hold Shift with a load to preview the launch arc. Use the wheel to raise a precision target or change launch pitch. Right-click to launch one piece. Click scrap to select it. Hold Shift for extra power.')+
   tip('On foot, aim at small scrap and press F for a handheld lift. Walk to a new position and press Z to set a recovery cable. Use Z under either rail gantry south of the yard with Recovery Drive installed.')+
   tip('Controller support uses the left stick to drive and right stick to aim. A toggles the field, B launches, X drops, Y changes the view, LB and RB switch modes, RT boosts and LT brakes. Start pauses.')+
   (name==='help'?btn('bindings','Remap controls'):tip('Choose a key below and press its replacement. Occupied keys swap places. Escape cancels a pending change.'))+
@@ -84,7 +86,7 @@ export function menu(g,name){
  case 'map':
   title='World map';html=tip('North is up. Each district spans 240 m. Use WASD to drive across the borders. Choose a district to set a waypoint. Green scales buy scrap.')+
    '<div class="map">'+[5,6,7,8,9,0,1,2,3,4].map(i=>{let a=regions[i];return btn('pin-'+i,'<small>'+(i===region(p).i?'You · ':'')+fmt(distance(p,a))+' m</small>'+a.name,(i===region(p).i?'here ':'')+(s.data.facilities.includes(i)||!i?'chosen':''))}).join('')+'</div>'+
-   '<div class="flex">'+btn('pin-depot','Track recycler')+btn('pin-rail','Track rail')+btn('pin-null','Track objective')+'</div>'+tip('Your position is '+fmt(p.x)+' m east and '+fmt(-p.z)+' m north of the scrapyard. Seed '+s.seed);break
+   '<div class="flex">'+btn('pin-depot','Track recycler')+btn('pin-rail','Track rail')+btn('pin-garage','Service workshop')+btn('pin-null','Track objective')+'</div>'+tip('Your position is '+fmt(p.x)+' m east and '+fmt(-p.z)+' m north of the scrapyard. Seed '+s.seed);break
  case 'records':{
   title='Records'
   let r=d.records
@@ -92,7 +94,7 @@ export function menu(g,name){
   grid([['Mass collected',fmt(r.mass)+' kg'],['Heaviest piece',fmt(r.big)+' kg'],['Peak load',fmt(r.load)+' kg'],['Credits earned',fmt(r.earned)],['Quickest delivery',r.fast?r.fast.toFixed(1)+' s':'—'],['Chain impacts',r.chain],['Longest launch',fmt(r.launch)+' m'],['Race wins',r.race],['Derby wins',r.derby],['Models collected',r.unique.length+' / '+catalog.length],['Districts visited',r.regions.length+' / 10'],['Towers built',r.towers],['Puzzles solved',r.puzzles],['Processing lines',r.lines]].map(([n,v])=>row(n,'<b>'+v+'</b>')).join(''));break}
  case 'garage':{
   title='Garage · '+fmt(d.credits)+' CR'
-  html=tip(vehicles[p.rig][0]+' · '+fmt(p.load)+' / '+fmt(p.capacity)+' kg · market '+s.rate.toFixed(2)+'×')+
+  html=(s.mode===6?row(pair('Automated collector',s.data.auto?('Scrapyard · '+(s.drivers[1]?.job||'Standby')):'Hire a second truck to collect and sell scrap.'),s.data.auto?'<b>'+fmt(s.data.autoRevenue||0)+' CR</b>':btn('auto','850 CR')):'')+tip(vehicles[p.rig][0]+' · '+fmt(p.load)+' / '+fmt(p.capacity)+' kg · market '+s.rate.toFixed(2)+'×')+
   '<div class="flex">'+['#dd6125','#af2522','#eeba23','#1d9294','#c1cdcc','#242833'].map(c=>'<button class="swatch" aria-label="Paint '+c+'" data-do="paint-'+c+'" style="background:'+c+'"></button>').join('')+'<input type="color" aria-label="Custom paint" id="paint" value="'+(d.paint||'#ea7025')+'">'+btn('paint-default','Factory paint')+'</div>'+
   row('Emitter position',opt(mounts,p.mount,'mount'))+heading('Performance')+
   upgrades.map(([n,t,c],i)=>{
@@ -121,22 +123,25 @@ const spread=(a,b)=>'<div class="spread">'+a+'<div>'+b+'</div></div>'
 export function hud(g){
  const s=g.sim,p=s.p,r=region(s.point),m=s.mode
  let message=[p.load?'Deliver your load to the green scale.':'Press F to gather metal, then drive toward the scale.','B opens physics controls and the object catalog.','Gate '+(p.gate+1)+' / 5 · Carry at least 100 kg to finish.','Armor '+fmt(p.armor)+'% · T fires scrap. Cyan cubes replenish armor.',fmt(s.best)+' / 200 kg on the orange plate.',s.broken+' / 8 bolted panels detached. Try Focused beam.','U opens the garage and facility market.','Send the ball between the red posts.',s.best+' / 5 drums displaced.','Stable height '+s.best.toFixed(1)+' / 3 m.'][m]
- if(s.goal)message='Event over · Esc for menu or keep exploring.'
+ if(m>=10)message=sportMessage(s)
+ if(m===6&&s.data.auto)message='Collector · '+(s.drivers[1]?.job||'Standby')+' · '+fmt(s.data.autoRevenue||0)+' CR delivered'
+ if(Math.abs(p.x+55)<11&&Math.abs(p.z-34)<10)message='Service workshop · Press U to customize your truck'
+ if(s.goal)message=s.result+' · Esc for restart or menu'
  if(s.foot)message='G to enter within 6 m · F handheld lift · Z set anchor'
  if(g.cam===4)message='WASD fly · Space up · Ctrl down · V next view'
  if(g.freeze)message='Physics paused · B to resume or step'
  set('#mission','<small>'+r.name+' &nbsp; / &nbsp; '+modes[m][0]+'</small>'+message)
- set('#cash','<button data-do="garage"><b>'+fmt(s.data.credits)+' <span>CR</span></b>'+hot('U')+'</button>')
+ set('#cash',[0,1,6].includes(m)?'<button data-do="garage"><b>'+fmt(s.data.credits)+' <span>CR</span></b>'+hot('U')+'</button>':'<button data-do="pause"><b>'+(s.finishTime||s.age).toFixed(1)+' s</b>'+hot('Esc')+'</button>')
  set('#telemetry','<small>'+vehicles[p.rig][0]+' · '+(s.foot?'On foot':cameras[g.cam])+'</small>'+spread('<div><strong>'+fmt(Math.abs(p.speed)*3.6)+'</strong> KM/H</div>','<b>'+fmt(p.load)+'</b> / '+fmt(p.capacity)+' KG')+bar(p.ratio*100,p.ratio>.9?'hot':'')+spread('<button data-do="inventory">'+p.held.length+' PIECES</button>',s.selected?.def.name||'NO CARGO'))
- set('#panelRight','<small>'+(p.heat>84?'Coils hot':p.active?'Field active':'Field off')+' · '+fmt(p.reach)+' M</small>'+spread('<button data-do="fields">'+hot('Tab')+'</button>','<b>'+fields[p.mode][0]+'</b>')+bar(p.energy/p.maxEnergy*100,'cold')+spread('POWER '+fmt(p.energy/p.maxEnergy*100)+'%','COILS '+fmt(p.heat)+'°C')+bar(p.heat,'hot'))
+ set('#panelRight','<small>'+(p.heat>84?'Coils hot':p.active?'Field active':'Field off')+' · '+fmt(s.foot?9:p.reach)+' M</small>'+spread('<button data-do="fields">'+hot('Tab')+'</button>','<b>'+fields[s.foot?6:p.mode][0]+'</b>')+bar(p.energy/p.maxEnergy*100,'cold')+spread('POWER '+fmt(p.energy/p.maxEnergy*100)+'%','COILS '+fmt(p.heat)+'°C')+bar(p.heat,'hot'))
  const target=g.pin||s.target,cam=g.view.camera
  const dot=new T.Vector3(target.x,4,target.z).project(cam),behind=dot.z>1
- const x=behind?(dot.x>0?5:95):clamp(50+50*dot.x,5,95),y=behind?48:clamp(50-50*dot.y,22,70)
+ const x=behind?(dot.x>0?5:95):clamp(50+50*dot.x,5,95),y=behind?48:clamp(50-50*dot.y-(m>=7?14:0),16,70)
  const waypoint=$('#waypoint')
  waypoint.style.left=x+'%';waypoint.style.top=y+'%'
  set('#waypoint',icon(x<6?'prev':x>94?'next':'loc')+(target.name||(!g.pin&&[0,1,6].includes(m)?'Recycler':'Target'))+' · '+fmt(distance(s.point,target))+' m')
  const o=g.aimed
- set('#focus',o?o.def.name+' · '+fmt(o.mass)+' kg · '+(s.susceptibility(o)?(o.mass>p.capacity?'Too heavy':o.def.material):'Nonmagnetic'):'')
- const actions=[['KeyF','Field'],['KeyT','Launch'],['KeyR','Drop'],['KeyV','View'],['KeyM','Map'],[s.creative?'KeyB':'KeyG',s.creative?'Tools':'Exit'],['Escape','Menu']]
+ set('#focus',o?o.def.name+' · '+fmt(o.mass)+' kg · '+(s.susceptibility(o)?(o.mass>(s.foot?145:p.capacity)?'Too heavy':o.def.material):'Nonmagnetic'):'')
+ const actions=[['KeyF','Field'],['KeyT','Launch'],['KeyR','Drop'],['KeyV','View'],['KeyM','Map'],[s.creative?'KeyB':'KeyG',s.creative?'Tools':s.foot?'Enter':'Exit'],['Escape','Menu']]
  set('#commands',actions.map(([k,v])=>action('key-'+k,hot(key(g.settings.keys[k]||k))+v,'')).join(''))
 }

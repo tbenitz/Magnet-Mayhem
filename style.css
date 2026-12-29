@@ -146,3 +146,11 @@ meter.cold::-webkit-meter-optimum-value{background:#5ee2fa}
  #commands{display:none}#touch{display:flex;position:absolute;left:1vw;right:1vw;bottom:1vh;justify-content:space-between;gap:1vw;pointer-events:auto}
  #touch button{width:11vw;background:#13191ed6;border:1px solid #fff7;font:17px Cond;border-radius:4px;height:7vh;touch-action:none}
 }
+#focus{top:33%;font-size:15px;pointer-events:none}
+#toast{bottom:21%}
+body:has(#overlay:not([hidden])) #toast{top:auto;bottom:2.5vh}
+#labbuttons button{background:#10181be0}
+#details .grid .row{padding-inline:6px}
+#details button{flex-shrink:0}
+@media(max-width:1060px) and (min-aspect-ratio:21/20){#chooser{bottom:12vh}#commands{gap:.8vw}}
+@media(max-aspect-ratio:21/20){#modeName{font-size:clamp(18px,4.8vw,26px)}}

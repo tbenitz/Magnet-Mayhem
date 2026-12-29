@@ -440,28 +440,37 @@ export function makeVehicle(index=0,paint=null){
   // The light behind the vented BOB rotor is visible through the machined slots.
   // The parent of each rotor is oriented so that local +Y faces outwards.
   const faceMaterial=new T.MeshStandardMaterial({color:0x596469,metalness:.72,roughness:.34});
+  let stator;
   function emitter(x,y,z,scale,rx,rz=0){
-    const frame=mount(x,y,z,root,rx,0,rz);frame.scale.setScalar(scale);
-    joint=frame;
-    disc(black,0,-.076,0,.502,.578,'y',matte,24);
-    for(let j=0;j<7;j++){
-      const powered=j===2||j===5;
-      ring(powered?0xffffff:j%2?copper:bronze,0,-.241+j*.067,0,.495,.045,'y',powered?glow:metal);
-    }
-    for(const b of [-.316,.239]){
-      disc(steel,0,b,0,.581,.104,'y',metal,24);
-      ring(black,0,b,0,.539,.056,'y',matte);
-    }
-    disc(shadow,0,.302,0,.51,.061,'y',metal,32);
-    ring(0xffffff,0,.34,0,.466,.04,'y',glow,32);
-    ring(0xffffff,0,.328,0,.299,.046,'y',glow);
-    disc(0xffffff,0,.361,0,.156,.089,'y',glow,24);
-    disc(steel,0,.418,0,.106,.045,'y',metal,8);
-    disc(0xffffff,0,.45,0,.061,.029,'y',glow,12);
-    for(let j=0;j<8;j++){
-      const a=j*PI/4,c=Math.cos(a),s=Math.sin(a);
-      box(j%2===0?tint:steel,.537*s,-.029,.537*c,.126,.746,.131,enamel,0,a);
-      disc(alloy,.535*s,.36,.535*c,.036,.038,'y',metal,6);
+    const parent=joint;
+    const frame=mount(x,y,z,parent,rx,0,rz);frame.scale.setScalar(scale);
+    // Supplemental heads use the original stator's assembled meshes. The
+    // moving rotor still needs an independent transform for each head.
+    if(stator && !bins.get(stator).get(matte).length){
+      for(const part of stator.children)if(part.isMesh)frame.add(part.clone());
+    }else{
+      stator??=frame;
+      joint=frame;
+      disc(black,0,-.076,0,.502,.578,'y',matte,24);
+      for(let j=0;j<7;j++){
+        const powered=j===2||j===5;
+        ring(powered?0xffffff:j%2?copper:bronze,0,-.241+j*.067,0,.495,.045,'y',powered?glow:metal);
+      }
+      for(const b of [-.316,.239]){
+        disc(steel,0,b,0,.581,.104,'y',metal,24);
+        ring(black,0,b,0,.539,.056,'y',matte);
+      }
+      disc(shadow,0,.302,0,.51,.061,'y',metal,32);
+      ring(0xffffff,0,.34,0,.466,.04,'y',glow,32);
+      ring(0xffffff,0,.328,0,.299,.046,'y',glow);
+      disc(0xffffff,0,.361,0,.156,.089,'y',glow,24);
+      disc(steel,0,.418,0,.106,.045,'y',metal,8);
+      disc(0xffffff,0,.45,0,.061,.029,'y',glow,12);
+      for(let j=0;j<8;j++){
+        const a=j*PI/4,c=Math.cos(a),s=Math.sin(a);
+        box(j%2===0?tint:steel,.537*s,-.029,.537*c,.126,.746,.131,enamel,0,a);
+        disc(alloy,.535*s,.36,.535*c,.036,.038,'y',metal,6);
+      }
     }
     const hub=mount(0,.402,0,frame);
     rotors.push(hub);
@@ -469,7 +478,7 @@ export function makeVehicle(index=0,paint=null){
       if(!g||disposed)return;
       const mesh=new T.Mesh(g,faceMaterial);mesh.castShadow=true;hub.add(mesh);
     });
-    joint=root;
+    joint=parent;
   }
   let emitPoint;
   if(crane){
@@ -525,13 +534,18 @@ export function makeVehicle(index=0,paint=null){
     sign(cautionTape,0,y-.504,z-.308,2.567,.127,PI);
     emitPoint=[0,y,z-.481];
   }
-  for(const [owner,finishes] of bins)for(const [mat,geos] of finishes){
-    const g=mergeGeometries(geos);
-    const m=new T.Mesh(g,mat);
-    m.castShadow=mat!==glass&&mat!==screen;
-    m.receiveShadow=true;
-    owner.add(m);
+  function assemble(){
+    for(const [owner,finishes] of bins)for(const [mat,geos] of finishes){
+      if(!geos.length)continue;
+      const g=mergeGeometries(geos);
+      const m=new T.Mesh(g,mat);
+      m.castShadow=mat!==glass&&mat!==screen;
+      m.receiveShadow=true;
+      owner.add(m);
+      geos.length=0;
+    }
   }
+  assemble();
   for(const {hub} of wheels)hub.add(wheel.clone());
   root.remove(wheel);
   // A single non-shadowing cone combines the left and right work lamps.
@@ -541,7 +555,100 @@ export function makeVehicle(index=0,paint=null){
   root.add(lamps,lamps.target);
   root.userData.eye=new T.Vector3(driverX,roof-(race?.212:.239),seatZ);
   root.userData.emitter=new T.Vector3(...emitPoint);
+  const native=[0,0,2,1,4,3][index], modules=[];
+  // All attachment dimensions are relative to the host truck, including
+  // extra clearance for the extended hood, cab-over bed and crane boom.
+  function fit(type){
+    const assembly=mount(0,0,0);
+    assembly.name=['Bumper coils','Tailgate coil','Induction halo','Side pods','Recovery boom','Roof coil'][type];
+    joint=assembly;
+    let point;
+    if(type===0||type===1){
+      const s=type?1:-1, y=Math.max(.79,sill+.082),z=s*(ev?3.298:long+.454);
+      const twin=type===0;
+      box(black,0,y,z-s*.275,2.43,.215,.264,matte);
+      for(const k of both){
+        rod(steel,[k*.799,sill-.16,s*(long-.292)],[k*1.105,y,z-s*.235],.091);
+        box(tint,k*1.102,y,z-s*.123,.173,.37,.329,enamel);
+        disc(alloy,k*1.102,y,z+s*.057,.066,.047,'z',metal,6);
+        hose(copper,[[k*.71,sill+.04,s*(long-.06)],[k*.687,y+.344,z-s*.297],[k*(twin?.59:.221),y+.219,z]],.041);
+        if(twin)emitter(k*(crane?.932:.55),y,z,crane?.648:.847,-H);
+      }
+      if(!twin)emitter(0,y,z,.938,H);
+      box(steel,0,y-.394,z-s*.257,2.322,.173,.165);
+      sign(cautionTape,0,y-.394,z-s*.168,2.194,.132,twin?PI:0);
+      point=[0,y,z+s*.422];
+    }else if(type===3){
+      const y=sill+.275,z=king?-.599:0,x=ev?2.128:bull?1.629:1.438;
+      for(const s of both){
+        box(black,s*(x+1)/2,y-.176,z,x-.891,.212,.833,matte);
+        box(tint,s*(x-.257),y,z,.142,.679,.775,enamel);
+        for(const f of both){
+          rod(steel,[s*1.059,sill-.184,z+f*.417],[s*x,y-.32,z+f*.228],.055);
+          hose(copper,[[s*1.009,y+.068,z+f*.49],[s*(x-.17),y+.273,z+f*.477],[s*x,y+.17,z+f*.241]],.036);
+        }
+        emitter(s*x,y,z,.784,0,-s*H);
+      }
+      point=[x+.365,y,z];
+    }else if(type===4){
+      const base=king?roof+.526:race||ev?roof-.188:belt+.706;
+      const top=Math.max(roof+.885,base+.894),pivot=king?.856:1.206;
+      const reach=king?3.827:bull||index===0?4.187:3.776;
+      disc(black,0,base, pivot,.478,.25,'y',matte);
+      disc(steel,0,base+.143,pivot,.395,.124);
+      box(tint,0,(base+top)/2,pivot,.53,top-base,.582,enamel);
+      box(black,0,top-.038,(pivot-reach)/2,.321,.287,pivot+reach+.129);
+      box(tint,0,top,(pivot-.929)/2,.467,.404,pivot+1.121,enamel);
+      disc(caution,0,top,-reach,.212,.424,'x',enamel);
+      for(const s of both){
+        disc(steel,s*.286,top,pivot,.144,.067,'x');
+        rod(steel,[s*.166,top,-reach],[s*.222,1.394,-reach],.024);
+        rod(black,[s*.242,base+.187,pivot-.135],[s*.242,top-.2,.271],.067);
+        rod(edge,[s*.242,top-.2,.271],[s*.242,top-.023,-.135],.042);
+        hose(black,[[s*.128,base+.163,pivot+.348],[s*.128,top+.25,pivot+.14],[s*.128,top+.28,-.93],[s*.131,top+.185,-reach]],.034);
+        sign(cautionTape,s*.237,top,.094,1.72,.144,s*H);
+      }
+      emitter(0,1.142,-reach,.928,PI);
+      point=[0,.704,-reach];
+    }else{
+      const z=(upperFront+upperBack)/2,halo=type===2;
+      const y=roof+(crane?1.52:king?.727:race||ev?.33:.521);
+      for(const s of both){
+        box(steel,s*.588,(roof+y)/2,z,.109,y-roof,.147);
+        rod(black,[s*.768,roof+.037,z-.226],[s*.571,y,z],.052);
+        box(tint,s*.588,roof+.131,z,.192,.098,.503,enamel);
+      }
+      box(black,0,y,z,1.528,.138,.321,matte);
+      if(halo){
+        for(let i=0;i<3;i++)ring(i===1?0xffffff:steel,0,y+.081*i,z,1.56,.053,'y',i===1?glow:metal,44);
+        for(const s of both){
+          box(tint,0,y+.061,z+s*.761,.185,.158,1.631,enamel);
+          box(steel,s*1.101,y+.064,z,.851,.174,.155);
+          emitter(s*1.56,y+.064,z,.531,0,-s*H);
+          emitter(0,y+.064,z+s*1.56,.531,s*H);
+        }
+        point=[0,y+.064,z-1.821];
+      }else{
+        disc(steel,0,y+.112,z,.498,.148);
+        emitter(0,y+.389,z,.912,0);
+        point=[0,y+.808,z];
+      }
+    }
+    assemble();
+    joint=root;
+    return {assembly,point};
+  }
   let disposed=false;
+  let chosen=native;
+  root.userData.setMount=type=>{
+    if(!Number.isInteger(type)||type<0||type>5)type=native;
+    if(disposed||chosen===type)return;
+    if(chosen!==native)modules[chosen].assembly.visible=false;
+    chosen=type;
+    const addon=type===native?null:(modules[type]??=fit(type));
+    if(addon)addon.assembly.visible=true;
+    root.userData.emitter.set(...(addon?.point??emitPoint));
+  };
   root.userData.dispose=()=>{
     if(disposed)return;
     disposed=true;
@@ -551,7 +658,6 @@ export function makeVehicle(index=0,paint=null){
     for(const mat of new Set([...bins.values()].flatMap(m=>[...m.keys()])))mat.dispose();
     faceMaterial.dispose();
   };
-  for(const finishes of bins.values())for(const geos of finishes.values())geos.length=0;
   root.userData.update=(dt,speed,steer,active,time)=>{
     for(const {hub,front} of wheels){
       hub.children[0].rotation.x-=speed*dt/R;
