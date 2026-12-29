@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121712">
+<title>Magnet Mayhem</title>
+<link rel="icon" href="assets/magnet.svg">
+<link rel="preload" href="assets/type/display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="Magnet Mayhem game"></canvas>
+<section id="home">
+<header>
+ <img src="assets/magnet.svg" alt="Magnet Mayhem" class="logo">
+ <nav>
+ <button class="active" id="mainTab" data-do="home">Play</button>
+ <button id="labTab" data-do="lab">Vehicle lab</button>
+ <button data-do="records">Records</button>
+ </nav>
+ <div class="icons"><button data-do="sound" aria-label="Toggle sound" title="Sound"></button><button data-do="settings" aria-label="Settings" title="Settings"></button><button data-do="full" title="Fullscreen" aria-label="Fullscreen"></button></div>
+</header>
+<main id="title">
+ <div class="eyebrow"><i></i> Magnetic physics sandbox</div>
+ <h1>MAGNET<br><span>MAYHEM</span></h1>
+ <div class="modebox">
+  <button data-do="modes"><em id="modemarker"></em><div><small>Game mode</small><b id="modeName">Scrap Collector</b></div></button>
+  <button data-do="prevMode" aria-label="Previous mode"></button>
+  <button data-do="nextMode" aria-label="Next mode"></button>
+ </div>
+ <button data-do="start" class="start"><span>Start engine</span><em id="arrow"></em></button>
+</main>
+<div id="chooser">
+ <button data-do="prevRig" aria-label="Previous vehicle"></button>
+ <button class="rig" data-do="lab" title="Inspect in vehicle lab"><small id="rigCount"></small><strong id="rigName"></strong></button>
+ <button data-do="nextRig" aria-label="Next vehicle"></button>
+</div>
+<div id="lab" hidden>
+ <div class="labtitle"><small id="labinfo"></small><h2 id="labname"></h2><div id="specs"></div></div>
+ <div id="labbuttons"><button data-do="prevRig" aria-label="Previous vehicle"></button><button data-do="nextRig" aria-label="Next vehicle"></button></div>
+ <div id="shots"></div><button data-do="demo" class="pill">Field demo</button>
+</div>
+<footer><button data-do="world" id="location"></button><span id="worldCode"></span><button data-do="help" id="guide"></button></footer>
+</section>
+<section id="hud" hidden>
+ <div id="mission" class="glass"></div><div id="cash" class="glass"></div>
+ <div id="waypoint"></div><div id="dot"></div><div id="focus"></div>
+ <div id="telemetry" class="glass"></div>
+ <div id="panelRight" class="glass"></div>
+ <div id="commands"></div>
+ <div id="touch"></div>
+</section>
+<div id="toast" role="status" hidden></div>
+<section id="overlay" hidden><article><div id="cap"><h2></h2><button data-do="close" aria-label="Close"></button></div><div id="details"></div></article></section>
+<section id="load"><img src="assets/magnet.svg" width="72" height="72" alt=""><b>Magnet Mayhem</b><small id="loading">Preparing the scrapyard</small><div></div></section>
+<script type="module" src="src/main.js"></script>
+</body></html>

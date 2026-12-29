@@ -1,0 +1,11 @@
+# MM-450 shear press head. Z up, origin at centre of jaws.
+_tool = box(4,3,0.72) | bevel(vertical,0.14)
+_serration = box(0.27,2.47,0.38) | bevel(all,0.05)
+die = _tool | add(_serration, at=[(i*0.42,0,-0.46) for i in range(-4,5)]) | mat(color=(0.14,0.15,0.16),metallic=0.8,roughness=0.36)
+collar = box(3.68,2.7,0.36,at=(0,0,0.51)) | bevel(all,0.06)
+ | cut(box(0.31,3.5,0.13),at=[(i*0.44,0,0.51) for i in range(-3,4)]) | mat(color=(0.91,0.38,0.045),metallic=0.46,roughness=0.55)
+_pad = cyl(0.58,0.33,segs=16) | bevel(rim,0.045)
+pads = _pad | move(1.04,0,0.8) | mirror(x) | mat("steel")
+_piston = cyl(0.33,3.7,segs=16)
+pistons = _piston | move(1.04,0,2.8) | mirror(x) | mat("chrome")
+bolts = cyl(0.074,0.1,segs=6,at=[(i*0.56,j*1.05,0.73) for i in range(-2,3) for j in (-1,1)]) | mat("brushed_steel")
